@@ -14,6 +14,12 @@ monorepo, même Worker qui sert le front et l'API, même système visuel.
 - **Données** : D1 (SQLite) : joueurs, amitiés, grilles, départs du chrono, scores
 - **Grilles** : générées hors ligne (solution unique, difficulté notée par les
   techniques nécessaires), seed SQL versionné
+- **Aides** : indices expliqués (+60 s), page des techniques par niveau avec de
+  vrais exemples, tutoriel guidé, entraînement illimité (grilles générées dans
+  le navigateur), statistiques avec face-à-face entre amis, image du résultat à
+  partager, calendrier des grilles ; installable comme une appli (PWA)
+- **Profils** : créés au premier geste du joueur (pas à la simple visite) ;
+  ménage quotidien des profils restés vides (tâche planifiée du Worker)
 
 Documentation : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -58,6 +64,18 @@ ne dépasse pas le niveau visé, puis garde la grille si elle l'atteint :
 | difficile | triplets, X-wing | ≈ 28 |
 | expert | quadruplets, XY-wing, swordfish | ≈ 28 |
 
+Détail des techniques dans [`packages/shared/src/grader.ts`](packages/shared/src/grader.ts)
+(partagé : le front s'en sert pour les indices).
+
+Les exemples de la page « Techniques » et la grille du tutoriel sont trouvés par
+la résolution elle-même (une vraie grille, au moment où la technique sert) et
+versionnés dans `packages/web/src/lib/examples.ts` ; les tests vérifient qu'ils
+sont justes. Pour les refaire :
+
+```sh
+npm run --workspace @sudoku-race/generator examples
+```
+
 Chaque jour a sa propre graine (graine globale + date) : relancer sur une période
 plus longue redonne les mêmes grilles, et le seed utilise `INSERT OR IGNORE`,
 donc il se réapplique sans toucher aux jours déjà en base. Le seed est gardé
@@ -73,7 +91,11 @@ npm run dev:worker                    # http://localhost:8787
 npm run dev:web                       # http://localhost:5173
 # test de bout en bout de l'API (deux joueurs, amis, chrono, classement, saison)
 node packages/worker/scripts/smoke.mjs http://localhost:8787
-# test d'interface (Chromium via playwright-core : duel, ajout d'ami, transfert de profil)
+# tâche planifiée (ménage des profils vides) : lancer le Worker avec --test-scheduled puis
+curl "http://127.0.0.1:8787/cdn-cgi/handler/scheduled?cron=23+3+*+*+*"
+# test d'interface (Chromium via playwright-core : profil créé au premier geste, duel, indices, image du
+# résultat, appui long, « chiffre d'abord », tutoriel, entraînement, statistiques et face-à-face,
+# calendrier, techniques, ajout d'ami, transfert de profil)
 node packages/web/scripts/ui-test.mjs http://127.0.0.1:5173
 ```
 
@@ -95,5 +117,6 @@ résolution, et le classement ne réunit que des amis. Pour la même raison, la
 solution est envoyée au client avec la grille, pour que la vérification
 automatique signale aussi les chiffres faux.
 
-La migration `0002_wrong.sql` (colonne `scores.wrong`) doit être appliquée
-(`npm run db:migrate`) avant de déployer le Worker qui l'utilise.
+Les migrations `0002_wrong.sql` (colonne `scores.wrong`) et `0003_hints.sql`
+(colonne `scores.hints`) doivent être appliquées (`npm run db:migrate`) avant de
+déployer le Worker qui les utilise.

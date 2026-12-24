@@ -1,6 +1,9 @@
 const KEY_SECRET = "sudokurace:secret";
 const KEY_CHECK = "sudokurace:check";
 const KEY_BIG_NOTES = "sudokurace:bigNotes";
+const KEY_DIGIT_FIRST = "sudokurace:digitFirst";
+const KEY_BOX_KEYPAD = "sudokurace:boxKeypad";
+const KEY_TUTORIAL = "sudokurace:tutorial";
 const progressKey = (day: string) => `sudokurace:progress:${day}`;
 
 function safeGet(key: string): string | null {
@@ -25,6 +28,13 @@ export function getSecret(): string | null {
 export function setSecret(secret: string) {
   safeSet(KEY_SECRET, secret);
 }
+export function removeSecret() {
+  try {
+    localStorage.removeItem(KEY_SECRET);
+  } catch {
+    /* mode privé */
+  }
+}
 
 /** Vérification automatique des doublons et des chiffres faux (désactivée par défaut). */
 export function getCheck(): boolean {
@@ -48,6 +58,30 @@ export function setBigNotes(on: boolean) {
   safeSet(KEY_BIG_NOTES, on ? "1" : "0");
 }
 
+/** Saisie « chiffre d'abord » : on choisit un chiffre au pavé puis on touche les cases (désactivée par défaut). */
+export function getDigitFirst(): boolean {
+  return safeGet(KEY_DIGIT_FIRST) === "1";
+}
+export function setDigitFirst(on: boolean) {
+  safeSet(KEY_DIGIT_FIRST, on ? "1" : "0");
+}
+
+/** Pavé qui estompe les chiffres déjà posés dans le carré de la case choisie (activé par défaut). */
+export function getBoxKeypad(): boolean {
+  return safeGet(KEY_BOX_KEYPAD) !== "0";
+}
+export function setBoxKeypad(on: boolean) {
+  safeSet(KEY_BOX_KEYPAD, on ? "1" : "0");
+}
+
+/** Tutoriel terminé ou écarté sur cet appareil. */
+export function getTutorialDone(): boolean {
+  return safeGet(KEY_TUTORIAL) === "1";
+}
+export function setTutorialDone() {
+  safeSet(KEY_TUTORIAL, "1");
+}
+
 /** Un état de la grille, pour annuler et rétablir. */
 export interface Snapshot {
   values: number[];
@@ -62,6 +96,9 @@ export interface Progress {
   wrong: number;
   /** erreurs déjà comptées, « case:chiffre » (une même erreur ne compte qu'une fois) */
   flagged: string[];
+  /** indices demandés (+60 s chacun) et leurs clés (un même indice redemandé ne compte qu'une fois) */
+  hints: number;
+  hinted: string[];
   /** pour annuler et rétablir même en reprenant la partie un autre jour */
   history: Snapshot[];
   future: Snapshot[];
@@ -94,6 +131,8 @@ export function getProgress(day: string): Progress | null {
       mistakes: Number(p.mistakes) || 0,
       wrong: Number(p.wrong) || 0,
       flagged: Array.isArray(p.flagged) ? p.flagged.map(String) : [],
+      hints: Number(p.hints) || 0,
+      hinted: Array.isArray(p.hinted) ? p.hinted.map(String) : [],
       history: decodeAll(p.history),
       future: decodeAll(p.future),
     };
@@ -102,6 +141,48 @@ export function getProgress(day: string): Progress | null {
   }
 }
 
+export function clearProgress(key: string) {
+  try {
+    localStorage.removeItem(progressKey(key));
+  } catch {
+    /* mode privé */
+  }
+}
+
 export function setProgress(day: string, p: Progress) {
   safeSet(progressKey(day), JSON.stringify({ ...p, history: p.history.map(encode), future: p.future.map(encode) }));
+}
+
+export interface PracticePuzzle {
+  grid: string;
+  solution: string;
+}
+
+/** Entraînement : grille en cours par niveau (et son score une fois finie), meilleur temps par niveau. */
+export interface PracticeState {
+  id: string;
+  puzzle: PracticePuzzle;
+  startedAt: number;
+  solved?: { timeMs: number; mistakes: number; wrong: number; hints: number; finishedAt: number };
+}
+const practiceKey = (level: string) => `sudokurace:practice:${level}`;
+const practiceBestKey = (level: string) => `sudokurace:practiceBest:${level}`;
+
+export function getPractice(level: string): PracticeState | null {
+  try {
+    const p = JSON.parse(safeGet(practiceKey(level)) ?? "null") as PracticeState | null;
+    return p && typeof p.id === "string" && p.puzzle && typeof p.startedAt === "number" ? p : null;
+  } catch {
+    return null;
+  }
+}
+export function setPractice(level: string, p: PracticeState) {
+  safeSet(practiceKey(level), JSON.stringify(p));
+}
+export function getPracticeBest(level: string): number | null {
+  const v = Number(safeGet(practiceBestKey(level)));
+  return v > 0 ? v : null;
+}
+export function setPracticeBest(level: string, ms: number) {
+  safeSet(practiceBestKey(level), String(ms));
 }

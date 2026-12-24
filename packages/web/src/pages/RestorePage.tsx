@@ -20,7 +20,7 @@ export function RestorePage() {
     // le secret ne reste pas dans la barre d'adresse ni dans l'historique
     window.history.replaceState(null, "", "/restore");
     if (!isSecret(secret)) return setState({ kind: "msg", text: t.restoreInvalid });
-    if (restoredFromLink && secret === currentSecret()) return setState({ kind: "done", name: profile.pseudo });
+    if (restoredFromLink && secret === currentSecret()) return setState({ kind: "done", name: profile?.pseudo ?? "" });
     if (secret === currentSecret()) return setState({ kind: "msg", text: t.restoreSame });
     api.me(secret).then(
       (p) => setState({ kind: "confirm", profile: p }),

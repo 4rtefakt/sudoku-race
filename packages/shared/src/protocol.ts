@@ -30,6 +30,8 @@ export interface Score {
   mistakes: number;
   /** chiffres signalés faux par rapport à la solution, sans être des doublons (+30 s chacun) */
   wrong: number;
+  /** indices demandés (+60 s chacun) */
+  hints: number;
   finishedAt: number;
 }
 
@@ -68,6 +70,7 @@ export interface FinishRequest {
   grid: string;
   mistakes: number;
   wrong?: number;
+  hints?: number;
 }
 
 export interface FinishResponse {
@@ -84,6 +87,7 @@ export interface BoardEntry {
   timeMs: number;
   mistakes: number;
   wrong: number;
+  hints: number;
   finishedAt: number;
 }
 
@@ -101,9 +105,22 @@ export interface BoardResponse {
   waiting: BoardWaiting[];
 }
 
+/** Face-à-face avec un ami : les jours où nous avons fini tous les deux. */
+export interface HeadToHead {
+  /** jours que nous avons finis tous les deux */
+  common: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  /** écart moyen (son temps − le mien) : positif quand je suis plus rapide */
+  avgGapMs: number;
+}
+
 export interface Friend {
   pseudo: string;
   friendCode: string;
+  /** null tant que nous n'avons fini aucune grille en commun */
+  h2h: HeadToHead | null;
   /** il ou elle m'a aussi ajouté·e */
   mutual: boolean;
   addedAt: number;
@@ -145,4 +162,50 @@ export interface SeasonRow {
 export interface SeasonResponse {
   days: string[];
   rows: SeasonRow[];
+}
+
+export interface DifficultyStats {
+  difficulty: Difficulty;
+  solved: number;
+  bestMs: number | null;
+  avgMs: number | null;
+  /** temps médian : une grille laissée ouverte des heures ne fausse pas tout */
+  medianMs: number | null;
+  /** moyenne et médiane de mes amis (sans moi) à ce niveau, null s'ils n'en ont fini aucune */
+  friendsAvgMs: number | null;
+  friendsMedianMs: number | null;
+}
+
+export interface Rival extends HeadToHead {
+  pseudo: string;
+  friendCode: string;
+}
+
+export interface RecentResult {
+  day: string;
+  difficulty: Difficulty;
+  timeMs: number;
+  mistakes: number;
+  wrong: number;
+  hints: number;
+  /** rang dans mon cercle ce jour-là, parmi `of` joueurs qui ont fini */
+  rank: number;
+  of: number;
+}
+
+/** GET /api/stats : mes statistiques (aucune série : seulement des totaux et des temps). */
+export interface StatsResponse {
+  solved: number;
+  /** commencées mais pas finies */
+  started: number;
+  totalMs: number;
+  /** finies sans erreur signalée ni indice */
+  clean: number;
+  /** jours où j'ai fini premier de mon cercle, à au moins deux */
+  wins: number;
+  byDifficulty: DifficultyStats[];
+  /** 10 dernières grilles finies, de la plus récente à la plus ancienne */
+  recent: RecentResult[];
+  /** face-à-face avec chacun de mes amis, du plus souvent affronté au moins souvent */
+  rivals: Rival[];
 }

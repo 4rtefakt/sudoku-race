@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useT } from "../i18n/index.js";
 import { usePath } from "../lib/router.js";
 import { HelpDialog } from "./HelpDialog.js";
-import { GearIcon, HelpIcon, Logo, UsersIcon } from "./Icons.js";
+import { ChartIcon, GearIcon, HelpIcon, Logo, UsersIcon } from "./Icons.js";
 import { Link } from "./Link.js";
 
 export function Header() {
@@ -20,6 +20,10 @@ export function Header() {
           <HelpIcon />
           <span className="btn-label">{t.help}</span>
         </button>
+        <Link href="/stats" className={`icon-btn nav-link${path === "/stats" ? " on" : ""}`} aria-current={path === "/stats" ? "page" : undefined} title={t.stats}>
+          <ChartIcon />
+          <span className="btn-label">{t.stats}</span>
+        </Link>
         <Link href="/friends" className={`icon-btn nav-link${path === "/friends" ? " on" : ""}`} aria-current={path === "/friends" ? "page" : undefined} title={t.friends}>
           <UsersIcon />
           <span className="btn-label">{t.friends}</span>

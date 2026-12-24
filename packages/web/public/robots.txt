@@ -1,0 +1,6 @@
+# Les liens d'invitation, de duel et de transfert de profil ne servent qu'aux joueurs.
+User-agent: *
+Disallow: /add/
+Disallow: /*/vs/
+Disallow: /restore
+Disallow: /api/

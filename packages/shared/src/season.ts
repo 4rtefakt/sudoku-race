@@ -4,12 +4,16 @@
  * 1 à tous les autres qui ont fini. Chacun voit la saison de son propre
  * cercle (lui + ses amis), les amitiés étant à sens unique.
  */
-/** Pénalités de la vérification automatique : doublon, chiffre qui n'est pas celui de la solution. */
+/**
+ * Pénalités : conflit et chiffre faux signalés par la vérification
+ * automatique, indice demandé.
+ */
 export const PENALTY_MS = 10_000;
 export const WRONG_PENALTY_MS = 30_000;
+export const HINT_PENALTY_MS = 60_000;
 
-export function penaltyMs(mistakes: number, wrong: number): number {
-  return PENALTY_MS * mistakes + WRONG_PENALTY_MS * wrong;
+export function penaltyMs(mistakes: number, wrong: number, hints = 0): number {
+  return PENALTY_MS * mistakes + WRONG_PENALTY_MS * wrong + HINT_PENALTY_MS * hints;
 }
 const POINTS = [3, 2] as const;
 
@@ -50,4 +54,12 @@ export function seasonTable<P>(days: readonly string[], scores: readonly SeasonS
     }
   });
   return table;
+}
+
+/** Médiane (moyenne des deux du milieu pour un nombre pair), null pour une liste vide. */
+export function median(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid]! : Math.round((v[mid - 1]! + v[mid]!) / 2);
 }

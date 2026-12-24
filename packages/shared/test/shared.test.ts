@@ -9,6 +9,7 @@ import {
   isDayKey,
   keepsGivens,
   MAX_PSEUDO_LENGTH,
+  median,
   normalizeFriendCode,
   parseGrid,
   PEERS,
@@ -117,5 +118,14 @@ describe("saison", () => {
     expect(table.get("a")).toEqual({ total: 3, perDay: [3, null] });
     expect(table.get("b")).toEqual({ total: 2, perDay: [2, null] });
     expect(table.get("c")).toEqual({ total: 4, perDay: [1, 3] });
+  });
+});
+
+describe("médiane", () => {
+  it("résiste aux temps aberrants", () => {
+    expect(median([])).toBeNull();
+    expect(median([300])).toBe(300);
+    expect(median([200, 100, 12_000])).toBe(200);
+    expect(median([100, 200, 300, 400])).toBe(250);
   });
 });
