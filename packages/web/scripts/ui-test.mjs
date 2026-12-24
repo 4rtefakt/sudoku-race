@@ -24,6 +24,8 @@ const puzzles = new Map([...seed.matchAll(/\('(\d{4}-\d{2}-\d{2})','(\d{81})','(
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const { grid, solution } = puzzles.get(today) ?? fail(`pas de grille pour ${today}`);
 const empties = [...grid].flatMap((ch, i) => (ch === "0" ? [i] : []));
+const examples = readFileSync(fileURLToPath(new URL("../src/lib/examples.ts", import.meta.url)), "utf8");
+const TUTORIAL = JSON.parse(/export const TUTORIAL = (\{[\s\S]*?\});/.exec(examples)[1]);
 
 function watch(page, who) {
   page.on("pageerror", (e) => console.log(`pageerror ${who}:`, e.message));
@@ -40,10 +42,13 @@ async function type(page, i, d) {
 try {
   // 1. Alice ouvre le site : profil anonyme créé, grille cachée jusqu'au départ
   const ctxA = await browser.newContext({ viewport: { width: 1180, height: 900 }, locale: "fr-FR" });
+  // pas de partage natif (Chrome le propose sous Windows, pas sous Linux) : l'image se télécharge
+  await ctxA.addInitScript(() => Object.defineProperty(Navigator.prototype, "canShare", { value: undefined, configurable: true }));
   const alice = await ctxA.newPage();
   watch(alice, "A");
   await alice.goto(base);
   await alice.waitForSelector(".intro-card", { timeout: 15000 });
+  if (await alice.evaluate(() => localStorage.getItem("sudokurace:secret"))) fail("pas de profil créé à la simple visite");
   if ((await alice.locator(".sudoku.hidden .s-digit").count()) !== 0) fail("la grille ne doit pas être visible avant le départ");
   await alice.screenshot({ path: `${shots}/a-intro.png` });
   await alice.click(".intro-card button");
@@ -95,17 +100,40 @@ try {
   await alice.click(".tools .tool:has-text('Vérif. auto')");
   log(`Alice : notes, annuler/rétablir (après rechargement) et vérification OK (+${penalty} s)`);
 
+  // indice : une case marquée, une explication, +60 s, et le bouton qui place le chiffre
+  await alice.click(".tools .tool:has-text('Indice')");
+  await alice.waitForSelector(".hint-card");
+  const hinted = await alice.evaluate(() => [...document.querySelectorAll(".sudoku .s-cell")].findIndex((c) => c.classList.contains("hint-target")));
+  if (hinted < 0 || grid[hinted] !== "0") fail(`indice sans case marquée (${hinted})`);
+  if (!(await alice.locator(".penalty").textContent()).includes("1 indice")) fail("indice compté");
+  await alice.screenshot({ path: `${shots}/a-hint.png` });
+  await alice.click(".hint-card button.primary");
+  await alice.waitForSelector(".hint-card", { state: "detached" });
+  if ((await cell(alice, hinted).textContent()) !== solution[hinted]) fail("chiffre de l'indice");
+  await alice.click(".tools .tool:has-text('Indice')");
+  await alice.waitForSelector(".hint-card");
+  await alice.click(".hint-card button:has-text('OK')");
+  penalty += 60 + 60;
+  log("Alice : deux indices justes (+120 s)");
+
   // remplissage ; la dernière case au pavé
-  for (const i of empties.slice(0, -1)) await type(alice, i, solution[i]);
+  const rest = empties.filter((i) => i !== hinted);
+  for (const i of rest.slice(0, -1)) await type(alice, i, solution[i]);
+  await cell(alice, empties[0]).click();
   await alice.screenshot({ path: `${shots}/a-playing.png` });
-  const last = empties.at(-1);
-  await cell(alice, last).click();
-  await alice.click(`.keypad .key >> nth=${Number(solution[last]) - 1}`);
+  const end = rest.at(-1);
+  await cell(alice, end).click();
+  await alice.click(`.keypad .key >> nth=${Number(solution[end]) - 1}`);
   await alice.waitForSelector(".result", { timeout: 10000 });
   const timeA = (await alice.locator(".result-time").textContent()).trim();
   if (!(await alice.locator(".result").textContent()).includes(`${penalty} s de pénalité`)) fail("pénalité dans le résultat");
   await alice.waitForSelector(".ranking li.me");
   await alice.screenshot({ path: `${shots}/a-solved.png`, fullPage: true });
+  // image du résultat : sans partage natif (ordinateur), elle se télécharge
+  const [dl] = await Promise.all([alice.waitForEvent("download"), alice.click(".result-actions button:has-text('Image')")]);
+  await dl.saveAs(`${shots}/a-share.png`);
+  const png = readFileSync(`${shots}/a-share.png`);
+  if (png.length < 20_000 || png.toString("hex", 0, 4) !== "89504e47") fail(`image de partage (${png.length} octets)`);
   log("Alice : grille finie en", timeA);
 
   await alice.click("a[href='/friends']");
@@ -117,12 +145,26 @@ try {
   const bob = await ctxB.newPage();
   watch(bob, "B");
   await bob.goto(`${base}/${today}/vs/${codeA}`);
+  // sans profil, le défi attend un geste : un robot qui ouvre le lien n'ajoute personne
+  await bob.waitForSelector(".duel button.primary", { timeout: 15000 });
+  if (await bob.evaluate(() => localStorage.getItem("sudokurace:secret"))) fail("pas de profil avant d'accepter le défi");
+  await bob.screenshot({ path: `${shots}/b-duel-anon.png` });
+  await bob.click(".duel button.primary");
   await bob.waitForSelector(".duel .duel-times", { timeout: 15000 });
   await bob.waitForFunction((t) => document.querySelector(".duel-times")?.textContent?.includes(t), timeA);
   if (!(await bob.locator(".duel").textContent()).includes("is now in your friends")) fail("ajout par le lien de duel");
   await bob.screenshot({ path: `${shots}/b-duel.png` });
   await bob.click(".intro-card button");
   await bob.waitForSelector(".keypad");
+  // appui long sur une touche : une note, pas un chiffre
+  await cell(bob, empties[0]).tap();
+  const key1 = bob.locator(".keypad .key").nth(0);
+  await key1.dispatchEvent("pointerdown");
+  await bob.waitForTimeout(600);
+  await key1.dispatchEvent("pointerup");
+  await key1.dispatchEvent("click");
+  if ((await cell(bob, empties[0]).locator(".s-notes span").allTextContents()).join("") !== "1" || (await cell(bob, empties[0]).locator(".s-digit").count()) !== 0) fail("appui long = note");
+  await bob.screenshot({ path: `${shots}/b-playing.png` });
   for (const i of empties) {
     await cell(bob, i).tap();
     await bob.click(`.keypad .key >> nth=${Number(solution[i]) - 1}`);
@@ -151,8 +193,34 @@ try {
   await alice.screenshot({ path: `${shots}/a-board.png`, fullPage: true });
   log("Alice : ajoute Bob, classement à deux et saison");
 
-  // jour passé depuis le bandeau
-  await alice.click(".archive li:first-child a");
+  // statistiques : 1 grille, 2e sur 2, avec la moyenne de Bob
+  await alice.goto(`${base}/stats`);
+  await alice.waitForSelector(".stats-table");
+  if (!(await alice.locator(".ranking.recent").textContent()).includes("2e sur 2")) fail("rang dans les statistiques");
+  if (!(await alice.locator(".ranking.rivals").textContent()).includes("0 – 1")) fail("face-à-face dans les statistiques");
+  if ((await alice.locator(".tile-value").first().textContent()).trim() !== "1") fail("grilles finies");
+  await alice.screenshot({ path: `${shots}/a-stats.png`, fullPage: true });
+  // calendrier : le jour fini y est
+  await alice.goto(`${base}/calendar`);
+  await alice.waitForSelector(".month a.month-day.today.done");
+  await alice.screenshot({ path: `${shots}/a-calendar.png`, fullPage: true });
+  // techniques : dix exemples, des candidats barrés
+  await alice.goto(`${base}/techniques`);
+  await alice.waitForSelector(".technique .sudoku");
+  if ((await alice.locator(".technique").count()) !== 10) fail("dix techniques");
+  if ((await alice.locator(".technique .s-notes .struck").count()) === 0) fail("candidats barrés");
+  await alice.screenshot({ path: `${shots}/a-techniques.png`, fullPage: true });
+  // appli installable : manifeste, icônes, service worker
+  const man = await alice.request.get(`${base}/manifest.webmanifest`);
+  if (!man.ok() || (await man.json()).name !== "Sudoku Race") fail("manifeste");
+  for (const f of ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "sw.js"]) if (!(await alice.request.get(`${base}/${f}`)).ok()) fail(f);
+  if (!(await (await alice.request.get(`${base}/robots.txt`)).text()).includes("Disallow: /add/")) fail("robots.txt");
+  log("Alice : statistiques, calendrier, techniques et fichiers d'installation");
+
+  // jour passé depuis le bandeau (la première puce ouvre le calendrier)
+  await alice.goto(base);
+  await alice.waitForSelector(".archive a.chip.all");
+  await alice.click(".archive a.chip:not(.all) >> nth=0");
   await alice.waitForSelector(".intro-card");
   if (!(await alice.locator(".day-head").textContent()).includes("jour passé")) fail("mention du jour passé");
 
@@ -180,6 +248,76 @@ try {
 
   await alice.goto(base);
   await alice.waitForFunction(() => [...document.querySelectorAll(".ranking li")].some((li) => li.textContent.includes("Bob")));
+
+  // entraînement : une grille moyenne finie, une nouvelle tout de suite, puis une 9 × 9 experte générée dans le navigateur
+  await alice.goto(`${base}/practice/medium`);
+  await alice.waitForSelector(".practice .keypad", { timeout: 30000 });
+  const ps = await alice.evaluate(() => JSON.parse(localStorage.getItem("sudokurace:practice:medium")));
+  const pcells = (i) => alice.locator(".practice .s-cell").nth(i);
+  for (const i of [...ps.puzzle.grid].flatMap((ch, j) => (ch === "0" ? [j] : []))) {
+    await pcells(i).click();
+    await alice.keyboard.press(ps.puzzle.solution[i]);
+  }
+  await alice.waitForSelector(".practice .result");
+  await alice.screenshot({ path: `${shots}/a-practice-done.png`, fullPage: true });
+  await alice.click(".practice .result button.primary");
+  await alice.waitForFunction((id) => JSON.parse(localStorage.getItem("sudokurace:practice:medium")).id !== id && !document.querySelector(".practice .result"), ps.id, { timeout: 30000 });
+  await alice.goto(`${base}/practice/expert`);
+  await alice.waitForSelector(".practice .keypad", { timeout: 30000 });
+  if ((await alice.locator(".practice .s-cell").count()) !== 81) fail("grille experte 9 × 9");
+  await alice.screenshot({ path: `${shots}/a-practice-expert.png`, fullPage: true });
+  log("Alice : image du résultat, face-à-face, entraînement (moyen fini, expert généré)");
+
+  // 6. Dave, nouveau sur téléphone : tutoriel guidé, puis une grille passée en « chiffre d'abord »
+  const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: "fr-FR" });
+  const dave = await ctxD.newPage();
+  watch(dave, "D");
+  await dave.goto(base);
+  await dave.waitForSelector(".intro-card .tutorial-prompt", { timeout: 15000 });
+  await dave.click(".tutorial-prompt a");
+  await dave.waitForSelector(".tutorial-play .s-cell.hint-target");
+  await dave.screenshot({ path: `${shots}/d-tutorial.png`, fullPage: true });
+  const tcells = (i) => dave.locator(".tutorial-play .s-cell").nth(i);
+  for (const step of [1, 2]) {
+    await dave.waitForFunction((n) => document.querySelector(".tutorial-say")?.textContent?.includes(`Étape ${n}`), step);
+    const at = await dave.evaluate(() => [...document.querySelectorAll(".tutorial-play .s-cell")].findIndex((c) => c.classList.contains("hint-target")));
+    await tcells(at).tap();
+    await dave.click(`.tutorial-play .keypad .key >> nth=${Number(TUTORIAL.solution[at]) - 1}`);
+  }
+  await dave.waitForFunction(() => document.querySelector(".tutorial-say")?.textContent?.includes("Termine la grille"));
+  const todo = await dave.evaluate(() => [...document.querySelectorAll(".tutorial-play .s-cell")].flatMap((c, i) => (c.querySelector(".s-digit") ? [] : [i])));
+  for (const i of todo) {
+    await tcells(i).tap();
+    await dave.click(`.tutorial-play .keypad .key >> nth=${Number(TUTORIAL.solution[i]) - 1}`);
+  }
+  await dave.waitForSelector(".tutorial-say .ok");
+  await dave.screenshot({ path: `${shots}/d-tutorial-done.png`, fullPage: true });
+  log("Dave : tutoriel guidé (carré, case) puis fini");
+
+  await dave.goto(`${base}/settings`);
+  await dave.check("label.switch:has-text(\"Chiffre d'abord\") input");
+  const past = [...puzzles.keys()].sort()[0];
+  const P = puzzles.get(past);
+  await dave.goto(`${base}/${past}`);
+  await dave.waitForSelector(".intro-card");
+  if ((await dave.locator(".tutorial-prompt").count()) !== 0) fail("plus d'invitation au tutoriel une fois fait");
+  await dave.click(".intro-card button");
+  await dave.waitForSelector(".keypad.digit-first");
+  const pcell = (i) => dave.locator(".sudoku .s-cell").nth(i);
+  for (const d of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const where = [...P.grid].flatMap((ch, i) => (ch === "0" && P.solution[i] === String(d) ? [i] : []));
+    if (!where.length) continue;
+    await dave.click(`.keypad .key >> nth=${d - 1}`);
+    if (d === 2) {
+      await pcell(where[0]).tap();
+      await dave.screenshot({ path: `${shots}/d-digit-first.png` });
+      await pcell(where[0]).tap(); // retoucher la case retire le chiffre
+      if ((await pcell(where[0]).locator(".s-digit").count()) !== 0) fail("retoucher retire le chiffre");
+    }
+    for (const i of where) await pcell(i).tap();
+  }
+  await dave.waitForSelector(".result", { timeout: 10000 });
+  log(`Dave : grille du ${past} finie en « chiffre d'abord »`);
   console.log("OK");
 } finally {
   await browser.close();

@@ -18,6 +18,9 @@ export interface GameState {
   /** chiffres faux signalés (hors doublons) */
   wrong: number;
   flagged: string[];
+  /** indices demandés et leurs clés (un même indice ne compte qu'une fois) */
+  hints: number;
+  hinted: string[];
   /** états précédents (annuler) et annulés (rétablir), gardés avec la partie */
   history: Snapshot[];
   future: Snapshot[];
@@ -29,6 +32,9 @@ export type GameAction =
   | { type: "select"; i: number | null }
   | { type: "move"; dr: number; dc: number }
   | { type: "input"; d: number; note?: boolean; check: boolean }
+  /** saisie « chiffre d'abord » : le chiffre armé posé dans la case touchée (ou retiré s'il y est déjà) */
+  | { type: "place"; i: number; d: number; note?: boolean; check: boolean }
+  | { type: "hint"; key: string }
   | { type: "erase" }
   | { type: "undo"; check: boolean }
   | { type: "redo"; check: boolean }
@@ -48,6 +54,8 @@ export function initialState(givens: string, saved: Progress | null): GameState 
     mistakes: saved?.mistakes ?? 0,
     wrong: saved?.wrong ?? 0,
     flagged: saved?.flagged ?? [],
+    hints: saved?.hints ?? 0,
+    hinted: saved?.hinted ?? [],
     history: saved?.history ?? [],
     future: saved?.future ?? [],
     selected: null,
@@ -125,6 +133,14 @@ export function reduce(givens: string, solution: string | null, s: GameState, a:
     }
     case "toggleNotes":
       return { ...s, notesMode: !s.notesMode };
+    case "place": {
+      const at = { ...s, selected: a.i };
+      if (givens[a.i] !== "0") return at;
+      if (!a.note && !s.notesMode && s.values[a.i] === a.d) return reduce(givens, solution, at, { type: "erase" });
+      return reduce(givens, solution, at, { type: "input", d: a.d, note: a.note, check: a.check });
+    }
+    case "hint":
+      return s.hinted.includes(a.key) ? s : { ...s, hints: s.hints + 1, hinted: [...s.hinted, a.key] };
     case "input": {
       if (!editable || a.d < 1 || a.d > 9) return s;
       if (a.note || s.notesMode) {

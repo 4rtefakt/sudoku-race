@@ -3,12 +3,14 @@ import { useT } from "../i18n/index.js";
 import { formatTime } from "../lib/format.js";
 import { Link } from "./Link.js";
 
-export function Board({ board, hasFriends }: { board: BoardResponse | null; hasFriends: boolean }) {
+export function Board({ board, hasFriends, guest }: { board: BoardResponse | null; hasFriends: boolean; guest?: boolean }) {
   const t = useT();
   return (
     <section className="card board" aria-labelledby="board-title">
       <h2 id="board-title">{t.board}</h2>
-      {!board ? (
+      {guest ? (
+        <p className="muted">{t.boardGuest}</p>
+      ) : !board ? (
         <p className="muted">{t.loading}</p>
       ) : (
         <>
@@ -24,6 +26,7 @@ export function Board({ board, hasFriends }: { board: BoardResponse | null; hasF
                     {e.me && <span className="tag">{t.you}</span>}
                   </span>
                   {e.mistakes + e.wrong > 0 && <span className="muted small">{t.mistakesShort(e.mistakes + e.wrong)}</span>}
+                  {(e.hints ?? 0) > 0 && <span className="muted small">{t.hintsShort(e.hints)}</span>}
                   <span className="time">{formatTime(e.timeMs)}</span>
                 </li>
               ))}

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@sudoku-race/generator": "*",
     "@sudoku-race/shared": "*",
     "qrcode-generator": "^2.0.4",
     "react": "^18.3.1",

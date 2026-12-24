@@ -12,13 +12,15 @@ const adding = new Map<string, Promise<AddFriendResponse>>();
 /** /add/<code> : ajoute le joueur à ma liste et le confirme. */
 export function AddFriendPage({ rawCode }: { rawCode: string }) {
   const t = useT();
-  const { profile } = useIdentity();
+  const { profile, ensureProfile } = useIdentity();
   const code = normalizeFriendCode(rawCode);
   const [state, setState] = useState<{ ok: true; name: string; already: boolean } | { ok: false; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!code) return setState({ ok: false, text: t.invalidCode });
+    // sans profil, on attend que le visiteur accepte (un robot qui ouvre le lien n'ajoute personne)
+    if (!profile) return;
     if (code === profile.friendCode) return setState({ ok: false, text: t.selfCode });
     let p = adding.get(code);
     if (!p) adding.set(code, (p = api.addFriend(code)));
@@ -30,12 +32,21 @@ export function AddFriendPage({ rawCode }: { rawCode: string }) {
     return () => {
       alive = false;
     };
-  }, [code, profile.friendCode, t]);
+  }, [code, profile, t]);
 
   return (
     <main className="page narrow-page">
       <h1>{t.addTitle}</h1>
-      {!state ? (
+      {!profile && code ? (
+        <section className="card">
+          <p className="big-line">{t.inviteAnon}</p>
+          <div className="row wrap">
+            <button type="button" className="primary" onClick={() => void ensureProfile()}>
+              {t.inviteAccept}
+            </button>
+          </div>
+        </section>
+      ) : !state ? (
         <p className="muted">{t.loading}</p>
       ) : state.ok ? (
         <section className="card">
@@ -48,7 +59,7 @@ export function AddFriendPage({ rawCode }: { rawCode: string }) {
             <button
               type="button"
               className="icon-btn"
-              onClick={() => void shareOrCopy({ text: t.inviteText, url: links.invite(profile.friendCode) }).then((r) => r === "copied" && setCopied(true))}
+              onClick={() => void ensureProfile().then((me) => shareOrCopy({ text: t.inviteText, url: links.invite(me.friendCode) }).then((r) => r === "copied" && setCopied(true)))}
             >
               <ShareIcon />
               {copied ? t.linkCopied : t.sendMyLink}

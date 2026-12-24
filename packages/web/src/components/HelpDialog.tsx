@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/index.js";
+import { Link } from "./Link.js";
 
 export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
@@ -26,6 +27,17 @@ export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
           </div>
         ))}
       </dl>
+      <p className="row wrap">
+        <Link href="/tutorial" className="button" onClick={onClose}>
+          {t.tutorial}
+        </Link>
+        <Link href="/techniques" className="button" onClick={onClose}>
+          {t.techniques}
+        </Link>
+        <Link href="/practice" className="button" onClick={onClose}>
+          {t.practice}
+        </Link>
+      </p>
       <button type="button" className="primary" onClick={onClose} autoFocus>
         {t.close}
       </button>

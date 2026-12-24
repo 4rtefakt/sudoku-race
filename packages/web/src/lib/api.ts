@@ -9,9 +9,10 @@ import type {
   Profile,
   PuzzleInfo,
   SeasonResponse,
+  StatsResponse,
   StartResponse,
 } from "@sudoku-race/shared";
-import { getSecret, setSecret } from "./storage.js";
+import { getSecret, removeSecret, setSecret } from "./storage.js";
 
 export const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
@@ -33,6 +34,12 @@ export function currentSecret(): string | null {
 export function adoptSecret(secret: string) {
   token = secret;
   setSecret(secret);
+}
+
+/** Secret refusé par le serveur (profil retiré) : on repart sans profil. */
+export function forgetSecret() {
+  token = null;
+  removeSecret();
 }
 
 async function call<T>(method: string, path: string, body?: unknown, auth: string | null = token): Promise<T> {
@@ -58,10 +65,11 @@ export const api = {
   days: () => call<DaysResponse>("GET", "/api/days"),
   puzzle: (day: string) => call<PuzzleInfo>("GET", `/api/puzzle/${day}`),
   start: (day: string) => call<StartResponse>("POST", "/api/start", { day }),
-  finish: (day: string, grid: string, mistakes: number, wrong: number) => call<FinishResponse>("POST", "/api/finish", { day, grid, mistakes, wrong }),
+  finish: (day: string, grid: string, mistakes: number, wrong: number, hints: number) => call<FinishResponse>("POST", "/api/finish", { day, grid, mistakes, wrong, hints }),
   board: (day: string) => call<BoardResponse>("GET", `/api/board/${day}`),
   season: (day: string) => call<SeasonResponse>("GET", `/api/season/${day}`),
   friends: () => call<FriendsResponse>("GET", "/api/friends"),
+  stats: () => call<StatsResponse>("GET", "/api/stats"),
   addFriend: (code: string) => call<AddFriendResponse>("POST", `/api/friends/${code}`),
   removeFriend: (code: string) => call<{ ok: true }>("DELETE", `/api/friends/${code}`),
 };

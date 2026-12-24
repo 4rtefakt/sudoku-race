@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { addDays, difficultyForDay, FIRST_DAY, isComplete, isGridString, keepsGivens, parseGrid } from "@sudoku-race/shared";
+import { addDays, boxOf, difficultyForDay, digitsOf, FIRST_DAY, hintFor, hintKey, isComplete, isGridString, keepsGivens, parseGrid, PEERS, UNITS } from "@sudoku-race/shared";
+import { TECHNIQUE_EXAMPLES, TUTORIAL } from "../../web/src/lib/examples.js";
 import { grade } from "../src/grader.js";
 import { attempt, LEVELS, puzzleForDay } from "../src/generate.js";
 import { mulberry32 } from "../src/rng.js";
@@ -65,5 +66,67 @@ describe("seed SQL", () => {
       expect(g.level).toBe(LEVELS[r.difficulty as keyof typeof LEVELS]);
       expect(g.values.join("")).toBe(r.solution);
     }
+  });
+
+  it("se résout jusqu'au bout avec les seuls indices, toujours justes", () => {
+    // une grille sur huit (tous les niveaux), en partant des seuls chiffres donnés
+    for (const r of rows.filter((_, i) => i % 8 === 0)) {
+      const values = parseGrid(r.grid);
+      for (let guard = 0; guard < 81; guard++) {
+        const h = hintFor(r.grid, values, r.solution);
+        if (!h) break;
+        expect(h.kind).toBe("deduce");
+        expect(h.digit).toBe(Number(r.solution[h.cell]));
+        values[h.cell] = h.digit;
+      }
+      expect(values.join("")).toBe(r.solution);
+    }
+  });
+
+  it("signale d'abord un chiffre faux, puis reprend les déductions", () => {
+    const r = rows[0]!;
+    const values = parseGrid(r.grid);
+    const i = values.findIndex((v) => v === 0);
+    values[i] = Number(r.solution[i]) === 1 ? 2 : 1;
+    const h = hintFor(r.grid, values, r.solution)!;
+    expect(h).toEqual({ kind: "wrong", cell: i, digit: values[i] });
+    expect(hintKey(h)).toBe(`wrong:${i}:${values[i]}`);
+    values[i] = 0;
+    expect(hintFor(r.grid, values, r.solution)!.kind).toBe("deduce");
+  });
+});
+
+describe("exemples de la page Techniques", () => {
+  it("n'éliminent jamais le bon chiffre, sur de vraies positions", () => {
+    expect(TECHNIQUE_EXAMPLES.map((e) => e.technique)).toEqual(["hiddenSingle", "nakedSingle", "lockedCandidates", "nakedPair", "hiddenPair", "nakedTriple", "hiddenTriple", "xWing", "xyWing", "swordfish"]);
+    for (const e of TECHNIQUE_EXAMPLES) {
+      const values = parseGrid(e.values);
+      expect(countSolutions(values)).toBe(1);
+      const solution = solve(values)!;
+      // les candidats montrés gardent toujours le bon chiffre
+      values.forEach((v, i) => v || expect(digitsOf(e.candidates[i]!)).toContain(solution[i]));
+      const { technique, targets, digits } = e.step;
+      if (technique === "hiddenSingle" || technique === "nakedSingle") {
+        expect(solution[targets[0]!]).toBe(digits[0]);
+        continue;
+      }
+      for (const i of targets) {
+        const removed = technique.startsWith("hidden") ? digitsOf(e.candidates[i]!).filter((d) => !digits.includes(d)) : digits;
+        expect(removed).not.toContain(solution[i]);
+        expect(digitsOf(e.candidates[i]!).some((d) => removed.includes(d))).toBe(true);
+      }
+    }
+  });
+
+  it("donnent un tutoriel aux deux étapes justes : seule place du carré, puis seul chiffre possible", () => {
+    const values = parseGrid(TUTORIAL.grid);
+    expect(countSolutions(values)).toBe(1);
+    expect(grade(values).level).toBe(1);
+    const can = (i: number, d: number) => !values[i] && !PEERS[i]!.some((p) => values[p] === d);
+    const [a, b] = TUTORIAL.steps as [(typeof TUTORIAL.steps)[0], (typeof TUTORIAL.steps)[0]];
+    expect(UNITS[18 + boxOf(a.cell)]!.filter((i) => can(i, a.digit))).toEqual([a.cell]);
+    values[a.cell] = a.digit;
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => can(b.cell, d))).toEqual([b.digit]);
+    for (const x of TUTORIAL.steps) expect(x.digit).toBe(Number(TUTORIAL.solution[x.cell]));
   });
 });

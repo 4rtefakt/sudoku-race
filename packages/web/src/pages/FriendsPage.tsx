@@ -9,22 +9,24 @@ import { ShareIcon } from "../components/Icons.js";
 
 export function FriendsPage() {
   const t = useT();
-  const { profile } = useIdentity();
-  const friends = useApi(() => api.friends(), []);
+  const { profile, ensureProfile } = useIdentity();
+  const hasProfile = profile !== null;
+  const friends = useApi(() => (hasProfile ? api.friends() : Promise.resolve({ friends: [] })), [hasProfile]);
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
-  const inviteUrl = links.invite(profile.friendCode);
+  const inviteUrl = profile ? links.invite(profile.friendCode) : "";
 
   const onAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const c = normalizeFriendCode(code);
     if (!c) return setMsg({ text: t.invalidCode, error: true });
-    if (c === profile.friendCode) return setMsg({ text: t.selfCode, error: true });
+    if (c === profile?.friendCode) return setMsg({ text: t.selfCode, error: true });
     setBusy(true);
     try {
+      await ensureProfile();
       const r = await api.addFriend(c);
       setMsg({ text: r.already ? t.alreadyFriend(r.friend.pseudo) : t.friendAdded(r.friend.pseudo), error: false });
       setCode("");
@@ -60,6 +62,14 @@ export function FriendsPage() {
 
       <section className="card">
         <h2>{t.yourCode}</h2>
+        {!profile ? (
+          <div className="row">
+            <button type="button" className="primary" onClick={() => void ensureProfile()}>
+              {t.showMyCode}
+            </button>
+          </div>
+        ) : (
+          <>
         <div className="code-row">
           <strong className="friend-code">{profile.friendCode}</strong>
           <button type="button" onClick={() => void copy("code", profile.friendCode)}>
@@ -80,6 +90,8 @@ export function FriendsPage() {
           </button>
         </div>
         <p className="muted small">{t.inviteHint}</p>
+          </>
+        )}
       </section>
 
       <section className="card">
@@ -124,6 +136,11 @@ export function FriendsPage() {
                 <div>
                   <span className="who">{f.pseudo}</span>
                   <span className={`small ${f.mutual ? "ok" : "muted"}`}>{f.mutual ? t.mutual : t.notMutual}</span>
+                  {f.h2h && (
+                    <span className="small muted">
+                      {t.h2hTitle} : {t.h2hRecord(f.h2h.wins, f.h2h.losses, f.h2h.ties)}
+                    </span>
+                  )}
                 </div>
                 <button type="button" className="subtle" onClick={() => void onRemove(f)} aria-label={`${t.remove} ${f.pseudo}`}>
                   {t.remove}

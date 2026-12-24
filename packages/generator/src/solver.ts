@@ -1,4 +1,4 @@
-import { boxOf, CELLS, colOf, rowOf } from "@sudoku-race/shared";
+import { boxOf, CELLS, colOf, digitsOf, popcount, rowOf } from "@sudoku-race/shared";
 import { shuffle, type Rng } from "./rng.js";
 
 /**
@@ -9,21 +9,6 @@ const ALL = 0x3fe; // bits 1..9
 const ROW = Array.from({ length: CELLS }, (_, i) => rowOf(i));
 const COL = Array.from({ length: CELLS }, (_, i) => colOf(i));
 const BOX = Array.from({ length: CELLS }, (_, i) => boxOf(i));
-
-export function popcount(m: number): number {
-  let n = 0;
-  while (m) {
-    m &= m - 1;
-    n++;
-  }
-  return n;
-}
-
-export function digitsOf(mask: number): number[] {
-  const out: number[] = [];
-  for (let d = 1; d <= 9; d++) if (mask & (1 << d)) out.push(d);
-  return out;
-}
 
 interface State {
   v: number[];

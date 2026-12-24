@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isSecret, MAX_PSEUDO_LENGTH, sanitizePseudo } from "@sudoku-race/shared";
 import { useT } from "../i18n/index.js";
 import { adoptSecret, api, ApiError, currentSecret, links } from "../lib/api.js";
 import { copyText } from "../lib/share.js";
-import { getBigNotes, getCheck, setBigNotes, setCheck } from "../lib/storage.js";
+import { getBigNotes, getBoxKeypad, getCheck, getDigitFirst, setBigNotes, setBoxKeypad, setCheck, setDigitFirst } from "../lib/storage.js";
 import { useIdentity } from "../hooks/useIdentity.js";
 import { LangToggle, ThemeToggle } from "../components/ThemeToggle.js";
 import { QrCode } from "../components/QrCode.js";
 import { Link } from "../components/Link.js";
+import { installState, onInstallChange, promptInstall, type InstallState } from "../lib/install.js";
 
 /** Code de transfert collé tel quel ou sous forme de lien …/restore#code. */
 export function extractSecret(raw: string): string | null {
@@ -18,23 +19,32 @@ export function extractSecret(raw: string): string | null {
 
 export function SettingsPage() {
   const t = useT();
-  const { profile, setProfile } = useIdentity();
-  const [pseudo, setPseudo] = useState(profile.pseudo);
+  const { profile, setProfile, ensureProfile } = useIdentity();
+  const [pseudo, setPseudo] = useState(profile?.pseudo ?? "");
+  // profil créé au premier geste sur cette page : le champ prend son pseudo
+  useEffect(() => {
+    if (profile) setPseudo(profile.pseudo);
+  }, [profile]);
   const [pseudoMsg, setPseudoMsg] = useState<{ text: string; error: boolean } | null>(null);
   const [check, setCheckState] = useState(getCheck);
-  const [bigNotes, setBigNotesState] = useState(() => getBigNotes(profile.pseudo));
+  const [bigNotes, setBigNotesState] = useState(() => getBigNotes(profile?.pseudo ?? ""));
+  const [digitFirst, setDigitFirstState] = useState(getDigitFirst);
+  const [boxKeypad, setBoxKeypadState] = useState(getBoxKeypad);
   const [showSecret, setShowSecret] = useState(false);
   const [copied, setCopied] = useState(false);
   const [restore, setRestore] = useState("");
   const [restoreMsg, setRestoreMsg] = useState<{ text: string; error: boolean } | null>(null);
 
   const secret = currentSecret() ?? "";
+  const [install, setInstall] = useState<InstallState>(installState);
+  useEffect(() => onInstallChange(() => setInstall(installState())), []);
 
   const savePseudo = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = sanitizePseudo(pseudo);
     if (!clean) return setPseudoMsg({ text: t.badPseudo, error: true });
     try {
+      await ensureProfile();
       const p = await api.rename(clean);
       setProfile(p);
       setPseudo(p.pseudo);
@@ -83,7 +93,7 @@ export function SettingsPage() {
               aria-describedby="pseudo-hint"
               aria-invalid={pseudoMsg?.error || undefined}
             />
-            <button type="submit" className="primary" disabled={pseudo.trim() === profile.pseudo}>
+            <button type="submit" className="primary" disabled={pseudo.trim() === (profile?.pseudo ?? "")}>
               {t.save}
             </button>
           </div>
@@ -91,9 +101,11 @@ export function SettingsPage() {
             {pseudoMsg?.text ?? t.pseudoHint}
           </p>
         </form>
-        <p className="small">
-          {t.yourCode} <strong className="friend-code small-code">{profile.friendCode}</strong> · <Link href="/friends">{t.inviteLink}</Link>
-        </p>
+        {profile && (
+          <p className="small">
+            {t.yourCode} <strong className="friend-code small-code">{profile.friendCode}</strong> · <Link href="/friends">{t.inviteLink}</Link>
+          </p>
+        )}
       </section>
 
       <section className="card">
@@ -135,11 +147,77 @@ export function SettingsPage() {
         </label>
       </section>
 
+      <section className="card" aria-labelledby="learn-title">
+        <h2 id="learn-title">{t.techniques}</h2>
+        <p className="muted small">{t.levelIntro.easy} {t.levelIntro.medium} {t.levelIntro.hard} {t.levelIntro.expert}</p>
+        <div className="row wrap">
+          <Link href="/techniques" className="button">
+            {t.techniques}
+          </Link>
+          <Link href="/tutorial" className="button">
+            {t.tutorial}
+          </Link>
+        </div>
+      </section>
+
+      <section className="card" aria-labelledby="install-title">
+        <h2 id="install-title">{t.installTitle}</h2>
+        {install === "installed" ? (
+          <p className="ok">{t.installDone}</p>
+        ) : (
+          <>
+            <p className="muted small">{t.installHint}</p>
+            {install === "prompt" ? (
+              <div className="row">
+                <button type="button" className="primary" onClick={() => void promptInstall().then(() => setInstall(installState()))}>
+                  {t.installButton}
+                </button>
+              </div>
+            ) : (
+              <p className="small">{install === "ios" ? t.installIos : t.installOther}</p>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="input-title">
+        <h2 id="input-title">{t.inputTitle}</h2>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={digitFirst}
+            onChange={(e) => {
+              setDigitFirstState(e.target.checked);
+              setDigitFirst(e.target.checked);
+            }}
+          />
+          <span>
+            <strong>{t.digitFirst}</strong>
+            <span className="muted small">{t.digitFirstHint}</span>
+          </span>
+        </label>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={boxKeypad}
+            onChange={(e) => {
+              setBoxKeypadState(e.target.checked);
+              setBoxKeypad(e.target.checked);
+            }}
+          />
+          <span>
+            <strong>{t.boxKeypad}</strong>
+            <span className="muted small">{t.boxKeypadHint}</span>
+          </span>
+        </label>
+        <p className="muted small">{t.longPressHint}</p>
+      </section>
+
       <section className="card" aria-labelledby="transfer-title">
         <h2 id="transfer-title">{t.transfer}</h2>
         <p className="muted">{t.transferIntro}</p>
         {!showSecret ? (
-          <button type="button" onClick={() => setShowSecret(true)}>
+          <button type="button" onClick={() => void ensureProfile().then(() => setShowSecret(true))}>
             {t.showCode}
           </button>
         ) : (
