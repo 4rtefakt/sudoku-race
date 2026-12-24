@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { isSecret, type Profile } from "@sudoku-race/shared";
+import { isSecret, type Lang, type Profile } from "@sudoku-race/shared";
 import { useI18n } from "../i18n/index.js";
 import { adoptSecret, api, ApiError, currentSecret, forgetSecret } from "../lib/api.js";
 
@@ -17,6 +17,8 @@ interface Identity {
   setProfile: (p: Profile) => void;
   /** profil existant, ou créé maintenant */
   ensureProfile: () => Promise<Profile>;
+  /** action qui demande un profil ; si le serveur l'a retiré entre-temps, elle est refaite une fois avec un nouveau */
+  withProfile: <T>(action: () => Promise<T>) => Promise<T>;
   /** profil repris depuis un lien /restore#… à l'ouverture (appareil encore vierge) */
   restoredFromLink: boolean;
 }
@@ -27,18 +29,33 @@ const Ctx = createContext<Identity | null>(null);
 let loading: Promise<{ profile: Profile | null; restored: boolean }> | null = null;
 let creating: Promise<Profile> | null = null;
 
-async function loadIdentity(): Promise<{ profile: Profile | null; restored: boolean }> {
-  const stored = currentSecret();
-  if (stored) {
-    try {
-      return { profile: await api.me(stored), restored: false };
-    } catch (e) {
-      // secret inconnu du serveur (profil vide retiré, base réinitialisée) : on l'oublie, un nouveau viendra au premier geste
-      if (!(e instanceof ApiError) || e.status !== 401) throw e;
-      forgetSecret();
-      return { profile: null, restored: false };
-    }
+/** Profil du secret enregistré, s'il y en a un que le serveur connaît. */
+async function existingProfile(): Promise<Profile | null> {
+  const secret = currentSecret();
+  if (!secret) return null;
+  try {
+    return await api.me(secret);
+  } catch (e) {
+    // secret inconnu du serveur (profil vide retiré, base réinitialisée) : on l'oublie, un nouveau viendra au premier geste
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    if (currentSecret() === secret) forgetSecret();
+    return null;
   }
+}
+
+/** Nouveau profil, sauf si un autre onglet ou un transfert en a enregistré un, avant ou pendant la création. */
+async function createProfile(lang: Lang): Promise<Profile> {
+  const before = await existingProfile();
+  if (before) return before;
+  const created = await api.createPlayer(lang);
+  const meanwhile = await existingProfile();
+  if (meanwhile) return meanwhile;
+  adoptSecret(created.secret);
+  return { pseudo: created.pseudo, friendCode: created.friendCode };
+}
+
+async function loadIdentity(): Promise<{ profile: Profile | null; restored: boolean }> {
+  if (currentSecret()) return { profile: await existingProfile(), restored: false };
   if (window.location.pathname === "/restore") {
     // appareil vierge qui ouvre un lien de transfert : rien à perdre, on reprend directement ce profil
     const secret = window.location.hash.slice(1);
@@ -87,20 +104,30 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
 
   const ensureProfile = useCallback(async (): Promise<Profile> => {
     if (current.current) return current.current;
-    creating ??= api.createPlayer(lang).then(
-      (created) => {
-        adoptSecret(created.secret);
-        return { pseudo: created.pseudo, friendCode: created.friendCode };
-      },
-      (e) => {
-        creating = null;
-        throw e;
-      },
-    );
+    creating ??= createProfile(lang).finally(() => {
+      creating = null;
+    });
     const p = await creating;
     setProfile(p);
     return p;
   }, [lang, setProfile]);
+
+  const withProfile = useCallback(
+    async <T,>(action: () => Promise<T>): Promise<T> => {
+      await ensureProfile();
+      try {
+        return await action();
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 401) throw e;
+        forgetSecret();
+        current.current = null;
+        setProfileState(null);
+        await ensureProfile();
+        return action();
+      }
+    },
+    [ensureProfile],
+  );
 
   // premier geste du joueur : le profil se crée en arrière-plan (un robot ne touche à rien)
   useEffect(() => {
@@ -130,7 +157,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
         <p className="muted">{t.loading}</p>
       </main>
     );
-  return <Ctx.Provider value={{ profile, setProfile, ensureProfile, restoredFromLink }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ profile, setProfile, ensureProfile, withProfile, restoredFromLink }}>{children}</Ctx.Provider>;
 }
 
 export function useIdentity(): Identity {

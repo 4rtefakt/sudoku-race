@@ -27,8 +27,9 @@ export class ApiError extends Error {
 
 let token: string | null = getSecret();
 
+/** Secret de cet onglet, sinon celui qu'un autre onglet a enregistré depuis le chargement. */
 export function currentSecret(): string | null {
-  return token;
+  return (token ??= getSecret());
 }
 
 export function adoptSecret(secret: string) {
@@ -38,8 +39,9 @@ export function adoptSecret(secret: string) {
 
 /** Secret refusé par le serveur (profil retiré) : on repart sans profil. */
 export function forgetSecret() {
+  // un autre onglet a pu enregistrer un autre profil : celui-là reste
+  if (getSecret() === token) removeSecret();
   token = null;
-  removeSecret();
 }
 
 async function call<T>(method: string, path: string, body?: unknown, auth: string | null = token): Promise<T> {

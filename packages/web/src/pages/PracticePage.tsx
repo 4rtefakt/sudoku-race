@@ -49,15 +49,17 @@ export function PracticePage({ level }: { level: Difficulty }) {
 
   const onSubmit = useCallback(
     async (_values: number[], c: Counts): Promise<Score> => {
+      // grille déjà finie qu'on revient voir : son temps ne bouge plus
+      if (state?.solved) return state.solved;
       const now = Date.now();
       const timeMs = now - (state?.startedAt ?? now) + penaltyMs(c.mistakes, c.wrong, c.hints);
       return { timeMs, mistakes: c.mistakes, wrong: c.wrong, hints: c.hints, finishedAt: now };
     },
-    [state?.startedAt],
+    [state?.startedAt, state?.solved],
   );
   const onSolved = useCallback(
     (score: Score) => {
-      if (!state) return;
+      if (!state || state.solved) return;
       const done = { ...state, solved: score };
       setPractice(level, done);
       setState(done);

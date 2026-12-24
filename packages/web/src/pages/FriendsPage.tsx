@@ -9,11 +9,12 @@ import { ShareIcon } from "../components/Icons.js";
 
 export function FriendsPage() {
   const t = useT();
-  const { profile, ensureProfile } = useIdentity();
+  const { profile, ensureProfile, withProfile } = useIdentity();
   const hasProfile = profile !== null;
   const friends = useApi(() => (hasProfile ? api.friends() : Promise.resolve({ friends: [] })), [hasProfile]);
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null);
+  const [codeFailed, setCodeFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -26,8 +27,7 @@ export function FriendsPage() {
     if (c === profile?.friendCode) return setMsg({ text: t.selfCode, error: true });
     setBusy(true);
     try {
-      await ensureProfile();
-      const r = await api.addFriend(c);
+      const r = await withProfile(() => api.addFriend(c));
       setMsg({ text: r.already ? t.alreadyFriend(r.friend.pseudo) : t.friendAdded(r.friend.pseudo), error: false });
       setCode("");
       friends.reload();
@@ -63,11 +63,25 @@ export function FriendsPage() {
       <section className="card">
         <h2>{t.yourCode}</h2>
         {!profile ? (
-          <div className="row">
-            <button type="button" className="primary" onClick={() => void ensureProfile()}>
-              {t.showMyCode}
-            </button>
-          </div>
+          <>
+            <div className="row">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setCodeFailed(false);
+                  ensureProfile().catch(() => setCodeFailed(true));
+                }}
+              >
+                {t.showMyCode}
+              </button>
+            </div>
+            {codeFailed && (
+              <p className="error" role="alert">
+                {t.networkError}
+              </p>
+            )}
+          </>
         ) : (
           <>
         <div className="code-row">

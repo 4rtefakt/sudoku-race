@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { boxOf, conflicts, digitCounts, hintFor, hintKey, isComplete, penaltyMs, UNITS, type Hint, type Score } from "@sudoku-race/shared";
+import { boxOf, conflicts, digitCounts, HINT_PENALTY_MS, hintFor, hintKey, isComplete, penaltyMs, UNITS, type Hint, type Score } from "@sudoku-race/shared";
 import { useT } from "../i18n/index.js";
 import { ApiError } from "../lib/api.js";
 import { formatTime } from "../lib/format.js";
@@ -237,6 +237,7 @@ export function Game({ saveKey, givens, solution, startedAt, offset, onSubmit, o
         selected={done ? null : s.selected}
         conflicts={errorSet ?? (full && !complete ? conflictSet : null)}
         onSelect={done ? undefined : onCell}
+        onTap={digitFirst && armed !== null}
         solved={complete}
         bigNotes={bigNotes}
         highlight={digitFirst && armed ? armed.d : undefined}
@@ -252,7 +253,7 @@ export function Game({ saveKey, givens, solution, startedAt, offset, onSubmit, o
           </p>
           <div className="row wrap">
             {view.action.kind === "place" ? (
-              <button type="button" className="primary" onClick={() => dispatch({ type: "place", i: view.target, d: (view.action as { digit: number }).digit, check })}>
+              <button type="button" className="primary" onClick={() => dispatch({ type: "fill", i: view.target, d: (view.action as { digit: number }).digit, check })}>
                 {t.hintPlace(view.action.digit)}
               </button>
             ) : (
@@ -298,6 +299,7 @@ export function Game({ saveKey, givens, solution, startedAt, offset, onSubmit, o
         <button type="button" className="tool" onClick={askHint} disabled={done || full} title={t.hintCost}>
           <BulbIcon />
           <span>{t.hint}</span>
+          <span className="tool-cost">{t.penalty(HINT_PENALTY_MS)}</span>
         </button>
       </div>
 

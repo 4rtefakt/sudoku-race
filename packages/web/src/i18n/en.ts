@@ -335,7 +335,7 @@ export const en: Strings = {
 
   helpTitle: "How to play",
   helpRules: "Fill the grid so every row, every column and every 3 × 3 box contains the digits 1 to 9 exactly once. Every puzzle has a single solution.",
-  helpScoring: "Your score is your time, from the moment you reveal the grid to the last cell. Auto-check flags mistakes: 10 s per duplicate, 30 s per digit that doesn't match the solution (10 s if it is also a duplicate).",
+  helpScoring: "Your score is your time, from the moment you reveal the grid to the last cell. Auto-check flags mistakes: 10 s per duplicate, 30 s per digit that doesn't match the solution (10 s if it is also a duplicate). Each hint adds 60 s.",
   helpWeek: "Monday and Tuesday easy, Wednesday and Thursday medium, Friday and Saturday hard, Sunday expert. Past puzzles stay playable.",
   helpKeys: [
     ["1 – 9", "enters the digit (or a note in notes mode)"],

@@ -10,6 +10,8 @@ interface Props {
   selected: number | null;
   conflicts: Set<number> | null;
   onSelect?: (i: number) => void;
+  /** agir au toucher terminé, pas dès que le doigt se pose : faire défiler la page ne doit rien écrire */
+  onTap?: boolean;
   solved?: boolean;
   /** grille masquée (avant le départ) */
   hidden?: boolean;
@@ -27,7 +29,7 @@ interface Props {
 
 const NOTE_POS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-export function SudokuGrid({ givens, values, notes, selected, conflicts, onSelect, solved, hidden, bigNotes, highlight, marks, struck, maxSize }: Props) {
+export function SudokuGrid({ givens, values, notes, selected, conflicts, onSelect, onTap, solved, hidden, bigNotes, highlight, marks, struck, maxSize }: Props) {
   const t = useT();
   const sel = selected ?? -1;
   const selValue = highlight ?? (sel >= 0 ? values[sel]! : 0);
@@ -68,10 +70,11 @@ export function SudokuGrid({ givens, values, notes, selected, conflicts, onSelec
                   onSelect
                     ? (e) => {
                         e.preventDefault();
-                        onSelect(i);
+                        if (!onTap) onSelect(i);
                       }
                     : undefined
                 }
+                onClick={onSelect && onTap ? () => onSelect(i) : undefined}
               >
                 {hidden ? null : v ? (
                   <span className="s-digit">{v}</span>

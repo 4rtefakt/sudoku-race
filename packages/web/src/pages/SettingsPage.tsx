@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isSecret, MAX_PSEUDO_LENGTH, sanitizePseudo } from "@sudoku-race/shared";
 import { useT } from "../i18n/index.js";
 import { adoptSecret, api, ApiError, currentSecret, links } from "../lib/api.js";
@@ -19,11 +19,12 @@ export function extractSecret(raw: string): string | null {
 
 export function SettingsPage() {
   const t = useT();
-  const { profile, setProfile, ensureProfile } = useIdentity();
+  const { profile, setProfile, ensureProfile, withProfile } = useIdentity();
   const [pseudo, setPseudo] = useState(profile?.pseudo ?? "");
-  // profil créé au premier geste sur cette page : le champ prend son pseudo
+  // profil créé au premier geste sur cette page : le champ prend son pseudo, sauf si le joueur a déjà tapé le sien
+  const typed = useRef(false);
   useEffect(() => {
-    if (profile) setPseudo(profile.pseudo);
+    if (profile && !typed.current) setPseudo(profile.pseudo);
   }, [profile]);
   const [pseudoMsg, setPseudoMsg] = useState<{ text: string; error: boolean } | null>(null);
   const [check, setCheckState] = useState(getCheck);
@@ -31,6 +32,7 @@ export function SettingsPage() {
   const [digitFirst, setDigitFirstState] = useState(getDigitFirst);
   const [boxKeypad, setBoxKeypadState] = useState(getBoxKeypad);
   const [showSecret, setShowSecret] = useState(false);
+  const [secretFailed, setSecretFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [restore, setRestore] = useState("");
   const [restoreMsg, setRestoreMsg] = useState<{ text: string; error: boolean } | null>(null);
@@ -44,8 +46,7 @@ export function SettingsPage() {
     const clean = sanitizePseudo(pseudo);
     if (!clean) return setPseudoMsg({ text: t.badPseudo, error: true });
     try {
-      await ensureProfile();
-      const p = await api.rename(clean);
+      const p = await withProfile(() => api.rename(clean));
       setProfile(p);
       setPseudo(p.pseudo);
       setPseudoMsg({ text: t.saved, error: false });
@@ -87,6 +88,7 @@ export function SettingsPage() {
               maxLength={MAX_PSEUDO_LENGTH}
               autoComplete="nickname"
               onChange={(e) => {
+                typed.current = true;
                 setPseudo(e.target.value);
                 setPseudoMsg(null);
               }}
@@ -217,9 +219,25 @@ export function SettingsPage() {
         <h2 id="transfer-title">{t.transfer}</h2>
         <p className="muted">{t.transferIntro}</p>
         {!showSecret ? (
-          <button type="button" onClick={() => void ensureProfile().then(() => setShowSecret(true))}>
-            {t.showCode}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setSecretFailed(false);
+                ensureProfile().then(
+                  () => setShowSecret(true),
+                  () => setSecretFailed(true),
+                );
+              }}
+            >
+              {t.showCode}
+            </button>
+            {secretFailed && (
+              <p className="error" role="alert">
+                {t.networkError}
+              </p>
+            )}
+          </>
         ) : (
           <div className="transfer">
             <QrCode text={links.restore(secret)} label={t.qrHint} />

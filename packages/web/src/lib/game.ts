@@ -34,6 +34,8 @@ export type GameAction =
   | { type: "input"; d: number; note?: boolean; check: boolean }
   /** saisie « chiffre d'abord » : le chiffre armé posé dans la case touchée (ou retiré s'il y est déjà) */
   | { type: "place"; i: number; d: number; note?: boolean; check: boolean }
+  /** bouton de l'indice : pose toujours le chiffre, même en mode notes */
+  | { type: "fill"; i: number; d: number; check: boolean }
   | { type: "hint"; key: string }
   | { type: "erase" }
   | { type: "undo"; check: boolean }
@@ -139,6 +141,8 @@ export function reduce(givens: string, solution: string | null, s: GameState, a:
       if (!a.note && !s.notesMode && s.values[a.i] === a.d) return reduce(givens, solution, at, { type: "erase" });
       return reduce(givens, solution, at, { type: "input", d: a.d, note: a.note, check: a.check });
     }
+    case "fill":
+      return { ...reduce(givens, solution, { ...s, selected: a.i, notesMode: false }, { type: "input", d: a.d, check: a.check }), notesMode: s.notesMode };
     case "hint":
       return s.hinted.includes(a.key) ? s : { ...s, hints: s.hints + 1, hinted: [...s.hinted, a.key] };
     case "input": {

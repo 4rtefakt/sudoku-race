@@ -20,6 +20,11 @@ describe("saisie « chiffre d'abord » et indices", () => {
     expect([s.values[4], s.notes[4]]).toEqual([0, 1 << 2]);
   });
 
+  it("pose le chiffre de l'indice même en mode notes, sans quitter ce mode", () => {
+    const s = play([{ type: "toggleNotes" }, { type: "fill", i: 2, d: 4, check: false }]);
+    expect([s.values[2], s.notes[2], s.notesMode]).toEqual([4, 0, true]);
+  });
+
   it("ne touche pas aux chiffres donnés", () => {
     const givens = "5" + "0".repeat(80);
     const s = reduce(givens, SOLUTION, initialState(givens, null), { type: "place", i: 0, d: 5, check: false });

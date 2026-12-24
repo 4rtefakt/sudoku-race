@@ -105,9 +105,11 @@ export async function renderShareCard(card: ShareCard): Promise<Blob> {
   ctx.fillStyle = "#ffffff";
   ctx.fillText(card.levelLabel, pad + 28, pad + 254);
 
-  // le temps, en grand
+  // le temps, en grand (plus petit s'il dépasse une heure, pour tenir dans la largeur)
   ctx.fillStyle = INK;
   ctx.font = `700 230px ${MONO}`;
+  const tw = ctx.measureText(card.time).width;
+  if (tw > SIZE - 2 * pad) ctx.font = `700 ${Math.floor((230 * (SIZE - 2 * pad)) / tw)}px ${MONO}`;
   ctx.fillText(card.time, pad - 8, pad + 520);
 
   ctx.font = `700 48px ${FONT}`;

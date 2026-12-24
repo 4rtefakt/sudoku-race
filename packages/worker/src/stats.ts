@@ -90,10 +90,10 @@ export async function stats(env: Env, me: Player): Promise<Response> {
   const h2h = await headToHead(env, me.id);
   const people = h2h.size
     ? (
-        await env.DB.prepare(`SELECT id, pseudo, friend_code FROM players WHERE id IN (${[...h2h.keys()].map(() => "?").join(",")})`)
-          .bind(...h2h.keys())
+        await env.DB.prepare("SELECT p.id, p.pseudo, p.friend_code FROM friendships f JOIN players p ON p.id = f.friend_id WHERE f.player_id = ?1")
+          .bind(me.id)
           .all<{ id: number; pseudo: string; friend_code: string }>()
-      ).results
+      ).results.filter((p) => h2h.has(p.id))
     : [];
   const rivals: Rival[] = people
     .map((p) => ({ pseudo: p.pseudo, friendCode: p.friend_code, ...h2h.get(p.id)! }))

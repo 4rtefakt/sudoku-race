@@ -15,6 +15,7 @@ export function AddFriendPage({ rawCode }: { rawCode: string }) {
   const { profile, ensureProfile } = useIdentity();
   const code = normalizeFriendCode(rawCode);
   const [state, setState] = useState<{ ok: true; name: string; already: boolean } | { ok: false; text: string } | null>(null);
+  const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -41,10 +42,22 @@ export function AddFriendPage({ rawCode }: { rawCode: string }) {
         <section className="card">
           <p className="big-line">{t.inviteAnon}</p>
           <div className="row wrap">
-            <button type="button" className="primary" onClick={() => void ensureProfile()}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setFailed(false);
+                ensureProfile().catch(() => setFailed(true));
+              }}
+            >
               {t.inviteAccept}
             </button>
           </div>
+          {failed && (
+            <p className="error" role="alert">
+              {t.networkError}
+            </p>
+          )}
         </section>
       ) : !state ? (
         <p className="muted">{t.loading}</p>

@@ -107,9 +107,12 @@ try {
   if (hinted < 0 || grid[hinted] !== "0") fail(`indice sans case marquée (${hinted})`);
   if (!(await alice.locator(".penalty").textContent()).includes("1 indice")) fail("indice compté");
   await alice.screenshot({ path: `${shots}/a-hint.png` });
+  // le bouton pose le chiffre même en mode notes
+  await alice.click(".tools .tool:has-text('Notes')");
   await alice.click(".hint-card button.primary");
   await alice.waitForSelector(".hint-card", { state: "detached" });
   if ((await cell(alice, hinted).textContent()) !== solution[hinted]) fail("chiffre de l'indice");
+  await alice.click(".tools .tool:has-text('Notes')");
   await alice.click(".tools .tool:has-text('Indice')");
   await alice.waitForSelector(".hint-card");
   await alice.click(".hint-card button:has-text('OK')");
@@ -260,6 +263,14 @@ try {
   }
   await alice.waitForSelector(".practice .result");
   await alice.screenshot({ path: `${shots}/a-practice-done.png`, fullPage: true });
+  // revenir sur une grille finie ne change pas son temps
+  const practiceScore = () => alice.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem("sudokurace:practice:medium")).solved));
+  const kept = await practiceScore();
+  await alice.waitForTimeout(1100);
+  await alice.reload();
+  await alice.waitForSelector(".practice .result");
+  await alice.waitForTimeout(300);
+  if (!kept || (await practiceScore()) !== kept) fail("temps d'entraînement changé en revenant");
   await alice.click(".practice .result button.primary");
   await alice.waitForFunction((id) => JSON.parse(localStorage.getItem("sudokurace:practice:medium")).id !== id && !document.querySelector(".practice .result"), ps.id, { timeout: 30000 });
   await alice.goto(`${base}/practice/expert`);
@@ -267,6 +278,22 @@ try {
   if ((await alice.locator(".practice .s-cell").count()) !== 81) fail("grille experte 9 × 9");
   await alice.screenshot({ path: `${shots}/a-practice-expert.png`, fullPage: true });
   log("Alice : image du résultat, face-à-face, entraînement (moyen fini, expert généré)");
+
+  // deux onglets d'un nouveau joueur : le second reprend le profil du premier
+  const ctxE = await browser.newContext({ locale: "fr-FR" });
+  const [eve, eve2] = [await ctxE.newPage(), await ctxE.newPage()];
+  for (const p of [eve, eve2]) {
+    await p.goto(base);
+    await p.waitForSelector(".intro-card");
+  }
+  await eve.click(".intro-card button");
+  await eve.waitForSelector(".keypad");
+  const eveSecret = await eve.evaluate(() => localStorage.getItem("sudokurace:secret"));
+  await eve2.click("h1");
+  await eve2.waitForSelector(".keypad");
+  if ((await eve2.evaluate(() => localStorage.getItem("sudokurace:secret"))) !== eveSecret) fail("le second onglet a remplacé le profil");
+  await ctxE.close();
+  log("Eve : deux onglets, un seul profil");
 
   // 6. Dave, nouveau sur téléphone : tutoriel guidé, puis une grille passée en « chiffre d'abord »
   const ctxD = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: "fr-FR" });
@@ -309,6 +336,15 @@ try {
     if (!where.length) continue;
     await dave.click(`.keypad .key >> nth=${d - 1}`);
     if (d === 2) {
+      // faire défiler en partant d'une case n'y écrit rien
+      const box = await pcell(where[0]).boundingBox();
+      const cdp = await ctxD.newCDPSession(dave);
+      const at = (dy) => [{ x: box.x + box.width / 2, y: box.y + box.height / 2 - dy }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+      for (const dy of [20, 40, 60, 80]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(dy) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await dave.waitForTimeout(200);
+      if ((await pcell(where[0]).locator(".s-digit").count()) !== 0) fail("défiler a posé un chiffre");
       await pcell(where[0]).tap();
       await dave.screenshot({ path: `${shots}/d-digit-first.png` });
       await pcell(where[0]).tap(); // retoucher la case retire le chiffre

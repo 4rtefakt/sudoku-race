@@ -343,7 +343,7 @@ export const fr = {
   // Aide
   helpTitle: "Comment jouer",
   helpRules: "Remplis la grille pour que chaque ligne, chaque colonne et chaque carré de 3 × 3 contienne les chiffres de 1 à 9, une seule fois. Chaque grille n'a qu'une solution.",
-  helpScoring: "Ton score, c'est ton temps, du moment où tu découvres la grille jusqu'à la dernière case. La vérification automatique signale les erreurs : 10 s par doublon, 30 s par chiffre qui n'est pas celui de la solution (10 s s'il est aussi en doublon).",
+  helpScoring: "Ton score, c'est ton temps, du moment où tu découvres la grille jusqu'à la dernière case. La vérification automatique signale les erreurs : 10 s par doublon, 30 s par chiffre qui n'est pas celui de la solution (10 s s'il est aussi en doublon). Chaque indice ajoute 60 s.",
   helpWeek: "Lundi et mardi faciles, mercredi et jeudi moyens, vendredi et samedi difficiles, dimanche expert. Les grilles passées restent jouables.",
   helpKeys: [
     ["1 – 9", "écrit le chiffre (ou la note en mode notes)"],

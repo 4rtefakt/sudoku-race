@@ -21,6 +21,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Un fichier absent reçoit la page HTML avec un statut 200 (site à page unique) :
+// on ne garde donc une réponse que si elle est du type attendu.
+const isHtml = (res) => (res.headers.get("content-type") ?? "").includes("text/html");
+
 const refs = (text) => [...text.matchAll(/\/assets\/[^"'\s)`]+/g)].map((m) => m[0]);
 
 /**
@@ -52,7 +56,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.ok && isHtml(res)) {
             const copy = res.clone();
             event.waitUntil(
               copy.text().then(async (html) => {
@@ -76,7 +80,7 @@ self.addEventListener("fetch", (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) {
+            if (res.ok && !isHtml(res)) {
               const copy = res.clone();
               event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)));
             }

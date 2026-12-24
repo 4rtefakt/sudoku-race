@@ -247,6 +247,7 @@ footer { margin: 2.5rem auto 1.5rem; text-align: center; padding: 0 1rem env(saf
 /* Outils et pavé */
 .tools { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
 .tool { flex-direction: column; gap: 0.15rem; padding: 0.4rem 0.2rem; min-height: 56px; font-size: 0.78rem; color: var(--muted); }
+.tool-cost { font-size: 0.62rem; line-height: 1; }
 .tool:hover:not(:disabled) { color: var(--ink); }
 .tool.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 700; }
 .keypad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0.3rem; }
